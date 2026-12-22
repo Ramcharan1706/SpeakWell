@@ -1,142 +1,158 @@
-# SpeakWell — live Gnani speech-practice studio
+# SpeakWell 3.1 — Neon edition — AI speech & language practice studio
 
-SpeakWell is a local speech-practice application. Its microphone workflow streams live 16 kHz mono PCM audio from the browser to **Gnani Prisma v3.0 over WebSocket**. Completed transcript segments are returned while the session is running. The API key stays on the Python server.
+SpeakWell combines guided speech exercises, live Gnani speech recognition, contextual Gemini conversation, and Gnani voice playback. This upgrade keeps the original FastAPI and vanilla JavaScript application and introduces personal accounts, private sessions, language coaching and a richer progress dashboard.
 
-This is a practice aid, not a medical device, diagnosis, pronunciation grader, or replacement for a qualified speech-language professional.
+**Practice aid only.** Text overlap and Gemini text suggestions are not pronunciation, fluency, articulation, diagnosis or clinical assessments. Guided practice remains usable without provider keys. Voice and AI features require access to the actual providers and learner consent.
 
-## What is genuinely implemented
+## Deploy with Neon and Render
 
-| Capability | Implementation | Verification status |
-|---|---|---|
-| Live speech-to-text | Gnani `GnaniSTTStreamClient`, Prisma v3.0 WebSocket | Protocol integration implemented; live account test still required |
-| Browser audio | 16 kHz mono PCM16, 512 samples / 1,024 bytes per frame | Client frame construction implemented; browser hardware test required |
-| Live transcript | WebSocket event forwarding to the UI | Local backend contract tested; provider event test requires credentials |
-| Speech playback | Gnani Timbre v2.5 REST inference | Direct provider request; not streaming playback |
-| Practice feedback | Local prompt-word overlap calculation | Tested; not pronunciation assessment |
-| AI conversation | Gemini replies to the selected scenario and conversation history; reply text streams into the chat | Live provider requires `GEMINI_API_KEY`; mocked request and conversation workflow are tested |
-| Voice conversation | Gnani Prisma transcribes each spoken turn; Gemini replies; Gnani Timbre speaks the reply | Turn-by-turn voice flow, not full-duplex audio streaming |
-| Guided role-play | Six scripted, three-turn everyday scenarios | Optional structured practice separate from the adaptive Gemini conversation |
-| Session history | SQLite WAL | Local API persistence tested |
-| Cross-client updates | Server-Sent Events for saved sessions | Local event architecture retained; not multi-instance |
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the current cloud-specific setup, Neon connection check, optional SQLite import, Render Blueprint, and release checklist. The cloud build defaults to invite-only signup and requires PostgreSQL; it never falls back to SQLite. The previous sections of this README describe general application usage.
 
-There is **no demo AI response, no browser speech-recognition fallback, and no browser TTS fallback**. Gemini and Gnani keys remain on the server. If a key is absent or a provider fails, the app reports an error rather than inventing a result.
+## Forgotten passwords
 
-## Technology
+The app owner can set a new password with `python -m app.reset_password user@example.com`, using the same database settings as the app.
 
-- Python 3.10+
-- FastAPI + Uvicorn for async HTTP and WebSocket handling
-- `gnani-vachana==0.8.1` official Gnani Vachana SDK for Prisma streaming and Timbre synthesis
-- Gemini `streamGenerateContent` REST API for contextual, short conversation turns
-- SQLite with WAL for local session history
-- Vanilla JavaScript and Web Audio API; no frontend build chain
+## What's new
 
-FastAPI is used because this product needs async WebSockets. A frontend framework migration was intentionally avoided: it would add complexity without improving the core microphone-to-transcript path.
+- Registration, login and logout; salted PBKDF2 password hashing; signed, expiring JWT in an HttpOnly same-site cookie; server-side session revocation and CSRF protection.
+- Account-scoped history, private live-sync notifications, session deletion, password-confirmed account deletion and spreadsheet-safe CSV export.
+- SQLite for development; Neon/PostgreSQL for deployment, using a TLS-protected runtime pool and a direct schema connection.
+- Database-backed sign-in, write, speech and model request rate limits; daily user usage display and a global provider request cap.
+- Text-only grammar and vocabulary suggestions powered by Gemini, with no fabricated AI results when the provider is unavailable.
+- Interview role-play and learner-defined custom conversation topics. The original four exercises and six scripted scenarios remain.
+- Personal language and daily goal preferences; seven-day activity chart, streak, practice recommendations and saved transcripts.
+- Provider consent settings: optional and changeable. Turning consent off blocks new provider requests.
+- Normalized text matching, including punctuation handling.
+- Request-size limit, WebSocket audio/frame/time bounds, health endpoint, provider request logging, Dockerfile and CI workflow.
 
-## Setup
+## Run locally (Windows)
 
-1. Revoke any API key previously pasted into a chat or shared location. Create an active **Gnani API Key ID** in your Gnani account, with access to Prisma streaming and Timbre synthesis.
-2. Extract this ZIP and open the project folder in a terminal.
-3. Create a virtual environment and install dependencies:
+1. Extract the ZIP. Open its project folder (the folder containing this README) in VS Code.
+2. Open a PowerShell terminal. We recommend Python 3.12.
 
-   **Windows**
-   ```powershell
-   py -m venv .venv
-   .venv\Scripts\activate
-   py -m pip install -r requirements.txt
-   Copy-Item .env.example .env
-   ```
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-   **macOS / Linux**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   cp .env.example .env
-   ```
+If PowerShell blocks script activation, use Command Prompt instead:
 
-4. Put your new key in `.env`:
-   ```dotenv
-   GNANI_API_KEY=YOUR_GNANI_API_KEY_ID
-   GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-   GEMINI_MODEL=gemini-2.5-flash
-   GEMINI_FALLBACK_MODEL=gemini-3.8-flash
-   GNANI_STT_MODEL=prisma-v3.0
-   GNANI_TTS_MODEL=timbre-v2.5
-   GNANI_TTS_VOICE=Nalini
-   HOST=127.0.0.1
-   PORT=8000
-   ```
+```bat
+.venv\Scripts\activate.bat
+python -m pip install -r requirements.txt
+copy .env.example .env
+```
 
-5. Start the app:
-   ```bash
-   python -m app.server
-   ```
-6. Open `http://127.0.0.1:8000`. Microphone access works on localhost in modern browsers.
+3. Open `.env` and add your valid Gnani API Key ID and Gemini API key. Leave them blank if you only want local guided text practice, accounts and history.
 
-Do not expose this local prototype to the public internet. `.env` is excluded from version control. Never place API keys in browser JavaScript or screenshots.
-Gemini requests use your Google AI account and may be subject to its quotas or charges. Review your account limits before extended practice.
+```dotenv
+GNANI_API_KEY=YOUR_NEW_GNANI_KEY
+GEMINI_API_KEY=YOUR_GEMINI_KEY
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODEL=
+HOST=127.0.0.1
+PORT=8000
+DATABASE_PATH=./data.sqlite3
+COOKIE_SECURE=false
+APP_ENV=development
+```
 
-## Live practice
+Model availability depends on your provider account. Set an optional fallback only to a model verified in your account. Never commit your `.env` or share credentials. If the Gnani package cannot be installed, use `python -m pip install -r requirements-core.txt` for **text-only** operation, and leave the Gnani key blank. PostgreSQL-only text installations can use `requirements-postgres.txt`. The full package adds the Gnani SDK and the PostgreSQL driver.
 
-### Back-and-forth voice conversation
+4. Start the backend:
 
-1. Select **Talk with Gemini**, choose a scenario, and start the conversation. Gemini opens with a natural prompt.
-2. Speak using **Speak**. Browser audio streams to Gnani Prisma; when you stop the microphone, completed transcript segments appear in the message box. You can also type instead.
-3. Send your message. Gemini receives the scenario and recent turns and responds naturally. Reply text appears as Gemini generates it; Gnani Timbre synthesizes and plays the complete reply in the background so you can prepare your next turn without waiting for audio. Continue for up to six learner turns per conversation.
-4. Choose **End & save** to store the transcript and turn count in Progress. It is not graded.
+```powershell
+python -m app.server
+```
 
-This is real, contextual back-and-forth at the end of each spoken turn, but it is a **cascaded** voice design: audio → Gnani transcription → Gemini text reply → Gnani speech synthesis. It is not simultaneous full-duplex audio: Gemini reply text streams into the chat, while Gnani speech is synthesized as one complete audio response. User audio is sent to Gnani; transcripts and conversation context are sent to Google Gemini; Gemini's reply text is sent to Gnani for speech. The browser starts microphone permission, audio setup, and the Prisma connection concurrently, so startup still depends on browser permission and the upstream connection. Gemini is capped at 64 output tokens to keep spoken replies short. The first call verifies account access; a configured key alone does not guarantee the chosen model is enabled. Network failures and provider 5xx errors get one fallback attempt; HTTP 429 rate limits return immediately instead of waiting on a second model.
+5. Open **http://127.0.0.1:8000**. Choose **Create an account**, enter a name, email and a password of at least 12 characters. Optional provider consent enables AI/voice features when keys are configured. You can change it in Account.
+6. Choose an exercise, type your transcript, and click Review practice. Visit Progress to see the session. With valid keys and consent, start an AI conversation or review text in the Language coach. If only Gemini is configured, text chat and coaching work without speech playback.
+7. Account lets you edit your daily goal and language, monitor today's provider request count, sign out, or permanently delete the account. Export and delete individual sessions from Progress.
 
-### Guided speech exercises
-
-Choose a speech exercise or one of the six scripted role-plays. Select a supported language and type or use **Start live Prisma**. Prisma emits completed transcript segments rather than character-by-character partials. Timbre playback is a single REST response. Scripted role-play lines do not adapt to the learner's response.
-
-Conversation partners use fixed, authored prompts; the next line does not adapt to what you say. Role-play transcripts are saved together and deliberately do not receive a word-overlap or conversational-quality score.
-
-The browser captures PCM16 audio at 16 kHz and sends 1,024-byte frames (512 mono samples) through the app's WebSocket gateway. Gnani's SDK handles the authenticated upstream WebSocket connection. The backend enforces frame size and a 60-second audio cap.
-
-## Tests
+For macOS/Linux:
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m app.server
+```
+
+## Database setup
+
+SQLite is recommended for local testing. The app creates its tables on startup and makes its private local signing key in `.auth-key` if no AUTH_SECRET is configured. Back up your SQLite file and protect it and the signing key. Older anonymous rows are preserved but quarantined (their user_id remains NULL); they are never assigned automatically to the first newly registered user. Do not expose legacy records without a verified owner.
+
+For PostgreSQL, install the PostgreSQL driver and create a database/user using pgAdmin or your database host, with permission to create tables and indexes in the chosen database. For example, create a database called `speakwell`.
+
+Set these in `.env`, substituting real credentials (URL-encode password characters as needed):
+
+```dotenv
+DATABASE_URL=postgresql://speakwell_user:YOUR_PASSWORD@localhost:5432/speakwell
+# For Neon, also set DATABASE_DIRECT_URL to the same branch's direct URL.
+AUTH_SECRET=YOUR_LONG_RANDOM_SIGNING_SECRET
+```
+
+Generate a persistent secret with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Restart the server. `DATABASE_URL` overrides SQLite. Tables and indexes are created on startup; data is not copied from SQLite automatically. Never direct tests at a production database. PostgreSQL integration is included but could not be run locally in the upgrade environment; the CI workflow provides a disposable PostgreSQL test database.
+
+## Deployment preparation
+
+Do not publish a public service before completing the release checklist in DEPLOYMENT.md. The included Dockerfile packages the server and the GitHub Actions workflow tests Python, JavaScript and the PostgreSQL integration. Neither a cloud account nor live services have been deployed.
+
+For an HTTPS web service host with a persistent PostgreSQL database:
+
+| Setting | Value |
+| --- | --- |
+| Runtime | Python 3.12 |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `python -m app.server` |
+| Health check | `/api/health` |
+| Listen host | `HOST=0.0.0.0` |
+| Listening port | Host's injected `PORT` |
+| Credentials | Host's private environment-variable settings |
+
+Set `APP_ENV=production`, `COOKIE_SECURE=true`, a persistent random `AUTH_SECRET`, `DATABASE_URL`, the direct migration URL where needed, and `REGISTRATION_CODE` for invitation-only registration in addition to the server-only provider keys. See DEPLOYMENT.md for the automatic Render Blueprint. Serve through HTTPS; the browser microphone needs a secure context (localhost is suitable for local testing). Use a proxy with request and connection limits, correct Host forwarding and WebSocket/SSE support; do not trust arbitrary forwarded IP headers. Configure backups and monitor provider quota/cost separately. If using SQLite in Docker for a local demo, mount a writable persistent directory at /data (container UID 10001).
+
+Rate limits are fixed-window application caps (12 sign-in attempts per IP per five minutes, 60 authenticated writes/minute, 20 AI/voice HTTP requests/minute, 8 speech connections/minute, 120 shared provider requests per user/day and 1,000 provider requests globally/day). A request attempt can consume quota even if it fails. They are not a billing estimate, concurrency guarantee, DDoS defense or replacement for provider budget alerts. Daily counts and streaks use UTC.
+
+Provider audio is streamed to Gnani; user transcript/context is sent to Gemini; AI reply text is sent to Gnani for playback. The application saves transcripts only on explicit save, not microphone recordings; provider retention is separate. The opt-in acknowledgements and deletion controls are practical prototype features, not a legal compliance certification.
+
+Sessions have an eight-hour lifetime. SSE notifications are still process-local for immediate updates, with ten-second authenticated periodic refresh events that let the UI sync across instances. An external broker such as Redis and distributed connection limits are recommended for larger-scale deployment. Export files contain personal transcript data and should be stored privately.
+
+## API and code map
+
+| Component | File |
+| --- | --- |
+| API, auth, rate limits, history, progress, WebSocket and SSE | `app/server.py` |
+| Password hashing and JWT signing | `app/security.py` |
+| SQLite/PostgreSQL connection | `app/storage.py` |
+| Exercises and voice/AI provider clients | `app/services.py` |
+| Existing web interface plus account and coaching features | `app/static/index.html`, `app/static/app.js`, `app/static/styles.css` |
+| Automated tests | `tests/` |
+
+- Public GET: health, exercises, scripted conversations. Public POST: register, login.
+- Private: profile, logout, account deletion, progress, usage, personal sessions and CSV export.
+- Provider-gated POST: Gemini reply/stream/review; Gnani speak. WebSocket: /ws/prisma.
+- Practice POST: /api/practice/feedback, /api/conversations/complete, /api/gemini/save.
+- Live refresh: /api/events. All authenticated mutations require the CSRF value returned by registration, login or /api/me in the X-CSRF-Token header.
+
+## Automated testing
+
+```powershell
+python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 python -m compileall -q app tests
 node --check app/static/app.js
 ```
 
-Unit and API tests do not prove that a specific API key has access. Live provider tests require valid keys, enabled models, available account quota, and network access. Gemini HTTP 429 responses indicate provider rate limiting or quota exhaustion; SpeakWell reports these immediately and does not retry them automatically. Wait for quota to reset or review the Google AI project quota and billing settings. Dependency installation was not needed for this validation because the project manifests were unchanged.
+To test PostgreSQL locally, set TEST_DATABASE_URL to a **disposable test database** and install the full requirements. No provider keys are needed for mocked tests. Live provider requests, actual microphone playback and cross-browser testing require separate manual validation. ### Validation status (2026-12-22)
 
-## Important limitations
-
-- No real-time Evon integration.
-- Gemini conversation access is unavailable until `GEMINI_API_KEY` is configured and the account/model access is verified.
-- Timbre currently uses direct REST synthesis; the output is not progressively streamed.
-- Prisma emits completed segments/events; the UI does not claim phoneme-level or character-level streaming.
-- Prompt-word overlap measures transcript text matching only. It does not measure pronunciation, articulation, fluency, or clinical progress.
-- Guided conversations are scripted practice scenarios, not a responsive AI companion; their transcripts are not evaluated for correctness.
-- No user accounts, per-user authorization, multi-tenant data isolation, CSRF workflow, production rate limiting, or managed secret store. Keep the server bound to loopback for this prototype.
-- SSE fanout is in-process. Multi-worker deployment requires a shared event broker.
-- No formal browser matrix, accessibility conformance audit, load test, or production deployment validation has been completed.
-
-## API
-
-- `GET /api/health`
-- `GET /api/exercises`
-- `GET /api/conversations`
-- `GET /api/gemini/status`
-- `POST /api/gemini/reply` — contextual Gemini conversation turn
-- `POST /api/gemini/reply/stream` — stream Gemini reply text as it is generated
-- `POST /api/gemini/save` — save a completed AI conversation
-- `GET /api/gnani/status`
-- `POST /api/gnani/speak` — direct Timbre REST synthesis
-- `POST /api/practice/feedback`
-- `POST /api/conversations/complete` — save all ordered role-play turns
-- `GET /api/sessions`
-- `GET /api/events` — SSE session updates
-- `WS /ws/prisma?language=...` — live Prisma WebSocket proxy
-
-## Official provider references
-
-- [Gnani Vachana SDK](https://github.com/Gnani-AI-Mintlify/Gnani-Vachana)
-- [Gnani Prisma WebSocket protocol](https://docs.gnani.ai/api/STT/stt-websocket)
-- [Gnani Timbre WebSocket documentation](https://docs.gnani.ai/api/TTS/tts-websocket)
-- [Gemini API text generation](https://ai.google.dev/gemini-api/docs/text-generation)
+The previous local upgrade run discovered **88 tests: 80 passed, 8 skipped, no failures**. The skipped tests require the Gnani SDK or a dedicated PostgreSQL database. Python and JavaScript syntax, HTML element ID consistency, configuration checks and SQLite smoke tests passed. PostgreSQL driver behavior was mocked; live Neon connectivity, Docker/Render deployment, real provider calls and browser/microphone flows remain unverified. Follow the deployment checklist before making the application public.

@@ -1,4 +1,3 @@
-fastapi==0.128.2
-uvicorn[standard]==0.48.0
+-r requirements-core.txt
 gnani-vachana==0.8.1
-requests==2.34.2
+psycopg[binary,pool]>=3.2,<4

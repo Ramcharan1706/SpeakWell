@@ -1,0 +1,42 @@
+# Portfolio/demo configuration. Upgrade plan in the Render dashboard when needed.
+# Neon is external: no Render database or persistent disk is provisioned.
+services:
+  - type: web
+    name: speakwell-neon
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: ALLOW_PUBLIC_SIGNUP
+        value: 'false'
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: REGISTRATION_CODE
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: GNANI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GNANI_STT_MODEL
+        value: prisma-v3.0
+      - key: GNANI_TTS_MODEL
+        value: timbre-v2.5
+      - key: GNANI_TTS_VOICE
+        value: Nalini
