@@ -346,7 +346,7 @@ def auth_config():
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     name: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     consent: bool = False
     age_confirmed: bool = False
     invite_code: str = Field(default="", max_length=256)
