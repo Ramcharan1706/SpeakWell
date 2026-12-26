@@ -379,7 +379,7 @@ def register(body: RegisterRequest, response: Response):
     if storage.production() and not required and not public_signup():
         raise HTTPException(403, "Public registration is disabled.")
     if (gemini.configured or gnani.configured) and not body.age_confirmed:
-    raise HTTPException(400, "AI and voice services require age confirmation.")
+        raise HTTPException(400, "AI and voice services require age confirmation.")
     email, name = body.email.strip().lower(), body.name.strip()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or not name:
         raise HTTPException(400, "Enter a valid email address and name.")
