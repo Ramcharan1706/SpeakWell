@@ -95,7 +95,7 @@ function setAuthMode(value){
   $("invite-field").classList.toggle("hidden",!value||!inviteRequired);$("auth-invite").required=value&&inviteRequired;
   $("register-consent").classList.toggle("hidden",!value);
   $("register-age").classList.toggle("hidden",!value);$("auth-age").required=value;
-  $("auth-password").minLength=value?12:1;
+  $("auth-password").minLength=value?8:1;
   $("auth-password").autocomplete=value?"new-password":"current-password";
   $("auth-submit").textContent=value?"Create account":"Sign in";
   $("auth-switch").textContent=value?"Already have an account? Sign in":"Create an account";
