@@ -6,9 +6,21 @@ let aiUserTurns = 0, aiHistory = [], aiAudio = null, aiSpeechController = null;
 let liveCaptureTarget = "practice";
 const iconSet = ["◉","↗","〰","✧"];
 const seenEvents = new Set();
+let authUser = null, csrfToken = "", registerMode = false, inviteRequired = false, providerState = null, activeScenarioContext = "";
+
+async function authenticatedFetch(path, options={}){
+  const headers = {...(options.headers || {})};
+  const method = (options.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(path, {...options, headers, credentials:"same-origin"});
+  if(response.status===401 && authUser && !path.startsWith("/api/auth/")) {
+    authUser=null; window.location.reload();
+  }
+  return response;
+}
 
 async function api(path, options={}) {
-  const response = await fetch(path, {headers:{"Content-Type":"application/json"}, ...options});
+  const response = await authenticatedFetch(path, {headers:{"Content-Type":"application/json"}, ...options});
   const data = await response.json().catch(()=>({error:"The server returned an invalid response"}));
   if (!response.ok) {
     const detail=data.detail??data.error;
@@ -26,30 +38,126 @@ function showTab(name){
   document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===name));
   $("crumb-current").textContent=name.toUpperCase();
   if(name==="progress") loadSessions();
+  if(name==="account" && authUser){fillProfile();loadUsage();}
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+
+function applyProviderState(){
+  if(!providerState || !authUser)return;
+  const {gnani,gemini}=providerState, allowed=authUser.consent;
+  gnaniConfigured=Boolean(gnani.configured && allowed);
+  geminiConfigured=Boolean(gemini.configured && allowed);
+  $("mode").textContent=allowed?(gnaniConfigured?"Gnani configured":"Text mode"):"Provider consent off";
+  $("provider-tag").textContent=gnaniConfigured?`${gnani.models?.speech_to_text || "Prisma"} · access unverified`:"GNANI UNAVAILABLE";
+  $("gemini-status").textContent=geminiConfigured?`${gemini.model} · access unverified`:"GEMINI UNAVAILABLE";
+  $("ai-start").disabled=!geminiConfigured;
+  $("speak-target").disabled=!gnaniConfigured;
+  $("review-send").disabled=!geminiConfigured;
+  $("ai-setup-note").textContent=!allowed?"Turn on provider consent in Account to use voice and AI."
+    :!geminiConfigured?"Add your GEMINI_API_KEY to .env to enable AI conversation and text review."
+    :!gnaniConfigured?"Gemini text chat is available. Add GNANI_API_KEY for speech."
+    :"Keys are configured. Your first request will check provider access.";
+  $("ai-setup-note").classList.toggle("hidden",geminiConfigured&&gnaniConfigured);
+  updateCaptureButtons(false);updateAiControls();
+}
+function fillProfile(){
+  $("profile-name").textContent=authUser.name;
+  $("profile-initial").textContent=authUser.name.slice(0,1).toUpperCase();
+  $("profile-email").value=authUser.email;
+  $("profile-edit-name").value=authUser.name;
+  $("profile-goal").value=authUser.daily_goal;
+  $("profile-language").replaceChildren(...Array.from($("speech-language").options).map(x=>x.cloneNode(true)));
+  $("profile-language").value=authUser.language;
+  $("profile-consent").checked=authUser.consent;
+  $("profile-age").value=authUser.age_group||"";
+  $("profile-gender").value=authUser.gender||"";
+  $("speech-language").value=authUser.language;
+}
+async function loadUsage(){
+  try{
+    const usage=await api("/api/usage");
+    $("usage-count").textContent=`${usage.provider_requests_today} / ${usage.daily_limit} provider requests today`;
+    $("usage-bar").max=usage.daily_limit;$("usage-bar").value=usage.provider_requests_today;
+  }catch(error){$("usage-count").textContent=error.message;}
+}
+async function openWorkspace(data){
+  authUser=data.user;csrfToken=data.csrf;
+  fillProfile();
+  $("auth-screen").classList.add("hidden");$("workspace").classList.remove("hidden");
+  await init();
+}
+function setAuthMode(value){
+  registerMode=value;
+  $("auth-title").textContent=value?"Create your account":"Welcome back";
+  $("auth-copy").textContent=value?"Start your personal practice journey.":"Sign in to continue your practice journey.";
+  $("name-field").classList.toggle("hidden",!value);$("auth-name").required=value;
+  $("password-note").classList.toggle("hidden",!value);
+  $("invite-field").classList.toggle("hidden",!value||!inviteRequired);$("auth-invite").required=value&&inviteRequired;
+  $("register-consent").classList.toggle("hidden",!value);
+  $("register-age").classList.toggle("hidden",!value);$("auth-age").required=value;
+  $("auth-password").minLength=value?12:1;
+  $("auth-password").autocomplete=value?"new-password":"current-password";
+  $("auth-submit").textContent=value?"Create account":"Sign in";
+  $("auth-switch").textContent=value?"Already have an account? Sign in":"Create an account";
+  $("auth-error").textContent="";
+}
+$("auth-switch").addEventListener("click",()=>setAuthMode(!registerMode));
+$("auth-form").addEventListener("submit",async e=>{
+  e.preventDefault();const button=$("auth-submit");button.disabled=true;$("auth-error").textContent="";
+  const body={email:$("auth-email").value,password:$("auth-password").value};
+  if(registerMode)Object.assign(body,{name:$("auth-name").value,consent:$("auth-consent").checked,age_confirmed:$("auth-age").checked,invite_code:$("auth-invite").value});
+  try{
+    const data=await api(registerMode?"/api/auth/register":"/api/auth/login",{method:"POST",body:JSON.stringify(body)});
+    $("auth-password").value="";$("auth-invite").value="";await openWorkspace(data);
+  }catch(error){$("auth-error").textContent=error.message;}
+  finally{button.disabled=false;}
+});
+$("profile-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  try{
+    const data=await api("/api/me",{method:"PUT",body:JSON.stringify({
+      name:$("profile-edit-name").value,daily_goal:Number($("profile-goal").value),
+      language:$("profile-language").value,consent:$("profile-consent").checked,
+      age_group:$("profile-age").value,gender:$("profile-gender").value
+    })});
+    authUser=data.user;if(!authUser.consent){stopLiveCapture(false);stopAiSpeech();resetAiChat();}
+    fillProfile();applyProviderState();notify("Preferences saved.");
+  }catch(error){notify(error.message);}
+});
+$("password-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  try{
+    await api("/api/me/password",{method:"POST",body:JSON.stringify({current_password:$("current-password").value,new_password:$("new-password").value})});
+    $("password-form").reset();notify("Password changed. Other devices were signed out.");
+  }catch(error){notify(error.message);}
+});
+$("logout").addEventListener("click",async()=>{
+  try{await api("/api/auth/logout",{method:"POST"});stopLiveCapture(false);stopAiSpeech();location.reload();}
+  catch(error){notify(error.message);}
+});
+$("delete-account").addEventListener("click",()=>$("delete-account-form").classList.remove("hidden"));
+$("cancel-delete").addEventListener("click",()=>{$("delete-account-form").classList.add("hidden");$("delete-password").value="";});
+$("delete-account-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  try{await api("/api/me/delete",{method:"POST",body:JSON.stringify({password:$("delete-password").value})});location.reload();}
+  catch(error){notify(error.message);}
+});
+async function boot(){
+  setAuthMode(false);
+  try{
+    const config=await api("/api/auth/config");
+    inviteRequired=Boolean(config.invite_required);
+    setAuthMode(registerMode);
+  }catch(_){$("auth-error").textContent="The server may still be starting. Reload in a moment.";}
+  try{await openWorkspace(await api("/api/me"));}
+  catch(_){$("auth-screen").classList.remove("hidden");$("workspace").classList.add("hidden");}
+}
 
 async function init(){
   try{
     const [health,list,roleplays,gnani,gemini]=await Promise.all([api("/api/health"),api("/api/exercises"),api("/api/conversations"),api("/api/gnani/status"),api("/api/gemini/status")]);
-    $("mode").textContent=gnani.configured?"Gnani key configured":"Gnani unavailable";
-    $("mode").title=gnani.message;
-    $("provider-tag").textContent=gnani.configured?`${gnani.models.speech_to_text} · access unverified`:"GNANI: KEY REQUIRED";
-    gnaniConfigured=gnani.configured;
-    updateCaptureButtons(false);
-    $("speak-target").title=gnani.configured?"Play a Gnani-generated example":"Configure Gnani API access";
-    geminiConfigured=gemini.configured;
-    $("gemini-status").textContent=gemini.configured?`${gemini.model} · access unverified`:"GEMINI KEY REQUIRED";
-    $("gemini-status").title=gemini.message;
-    $("ai-start").disabled=!gemini.configured||!gnani.configured;
-    $("ai-start").title=!gnani.configured?"Configure Gnani for speech services":gemini.message;
-    const missingProviders=[];
-    if(!gemini.configured)missingProviders.push("GEMINI_API_KEY");
-    if(!gnani.configured)missingProviders.push("GNANI_API_KEY");
-    $("ai-setup-note").textContent=missingProviders.length
-      ?`Add ${missingProviders.join(" and ")} to your local .env and restart the app to enable voice conversations.`
-      :"Keys are set. The first AI turn will verify provider access.";
-    $("ai-setup-note").classList.toggle("hidden",gemini.configured&&gnani.configured);
+    providerState={gnani,gemini};
+    applyProviderState();
     conversations=roleplays.conversations;
     conversations.forEach(item=>{
       const option=document.createElement("option");option.value=item.id;option.textContent=item.title;
@@ -136,7 +244,7 @@ $("speak-target").addEventListener("click",async()=>{
   if(!selected&&!selectedConversation)return;
   const button=$("speak-target");button.disabled=true;
   try{
-    const response=await fetch("/api/gnani/speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:$("target-text").textContent,language:$("speech-language").value})});
+    const response=await authenticatedFetch("/api/gnani/speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:$("target-text").textContent,language:$("speech-language").value})});
     if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.detail||err.error||"Gnani speech service unavailable");}
     const blob=await response.blob();const url=URL.createObjectURL(blob);const audio=new Audio(url);
     audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>{URL.revokeObjectURL(url);notify("Could not play the generated audio.");};await audio.play();
@@ -325,7 +433,8 @@ function updateAiControls(){
   $("ai-send").disabled=!aiActive||aiBusy||!input.value.trim();
   $("ai-send").textContent=aiBusy?"Gemini is replying…":"Send to Gemini ↗";
   $("ai-save").disabled=!aiActive||aiBusy||aiUserTurns===0;
-  $("ai-record-start").disabled=!aiActive||aiBusy||!gnaniConfigured||liveStarting||Boolean(liveAudio);
+  $("ai-record-start").disabled=!aiActive||aiBusy||!gnaniConfigured||liveStarting||liveStopping||Boolean(liveAudio);
+  $("ai-discard").disabled=aiBusy;
   $("ai-record-stop").disabled=liveCaptureTarget!=="chat"||!liveAudio;
 }
 function stopAiSpeech(){
@@ -333,10 +442,11 @@ function stopAiSpeech(){
   if(aiAudio){aiAudio.pause();URL.revokeObjectURL(aiAudio.src);aiAudio=null;}
 }
 async function speakAiReply(text){
+  if(!gnaniConfigured)return;
   stopAiSpeech();
   const controller=new AbortController();aiSpeechController=controller;
   try{
-    const response=await fetch("/api/gnani/speak",{method:"POST",headers:{"Content-Type":"application/json"},
+    const response=await authenticatedFetch("/api/gnani/speak",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({text,language:$("speech-language").value}),signal:controller.signal});
     if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||"Gnani speech playback failed.");}
     if(controller.signal.aborted)return;
@@ -354,13 +464,13 @@ async function speakAiReply(text){
 }
 async function requestGemini(action,history=[],onChunk=()=>{}){
   const requestBody=JSON.stringify({
-    action,scenario:$("ai-scenario").value,language:$("speech-language").value,history
+    action,scenario:$("ai-scenario").value,language:$("speech-language").value,history,custom_context:activeScenarioContext||null
   });
-  let response=await fetch("/api/gemini/reply/stream",{method:"POST",
+  let response=await authenticatedFetch("/api/gemini/reply/stream",{method:"POST",
     headers:{"Content-Type":"application/json"},body:requestBody
   });
   if(response.status===404||response.status===405){
-    response=await fetch("/api/gemini/reply",{method:"POST",
+    response=await authenticatedFetch("/api/gemini/reply",{method:"POST",
       headers:{"Content-Type":"application/json"},body:requestBody
     });
     if(!response.ok){
@@ -408,17 +518,61 @@ async function requestGemini(action,history=[],onChunk=()=>{}){
   if(!complete||!reply.trim())throw new Error("Gemini returned an incomplete reply. Please try again.");
   return reply.trim();
 }
+$("ai-scenario").addEventListener("change",()=>$("custom-scenario-field").classList.toggle("hidden",$("ai-scenario").value!=="custom"));
+function resetAiChat(){
+  stopAiSpeech();if(liveCaptureTarget==="chat")stopLiveCapture(false);
+  aiActive=false;aiBusy=false;aiHistory=[];aiUserTurns=0;activeScenarioContext="";
+  $("ai-scenario").disabled=false;$("custom-scenario").disabled=false;$("ai-start").hidden=false;
+  $("ai-thread").replaceChildren();$("ai-thread").classList.add("hidden");$("ai-composer").classList.add("hidden");
+  $("ai-input").value="";updateAiControls();
+}
+$("ai-discard").addEventListener("click",()=>{if(!aiBusy&&confirm("Discard this unsaved conversation?")) resetAiChat();});
+$("review-from-chat").addEventListener("click",()=>{
+  const reply=aiHistory.slice(1).reverse().find(m=>m.role==="user");
+  if(reply){$("review-input").value=reply.text;$("review-input").focus();}
+  else if($("transcript").value.trim()){$("review-input").value=$("transcript").value;$("review-input").focus();}
+  else notify("Complete a conversation turn or guided exercise first.");
+});
+$("review-chat").addEventListener("click",()=>{
+  // Skip the automatic opening line; keep the newest replies that fit in one request.
+  let text="";
+  for(const m of aiHistory.slice(1).reverse().filter(m=>m.role==="user")){
+    const next=text?`${m.text}\n${text}`:m.text;
+    if(next.length>2000)break;
+    text=next;
+  }
+  if(!text){notify("Reply at least once in a conversation first.");return;}
+  $("review-input").value=text;$("review-send").click();
+});
+$("review-send").addEventListener("click",async()=>{
+  const text=$("review-input").value.trim(),button=$("review-send"),box=$("review-output");
+  if(text.length<3){notify("Enter at least three characters.");return;}
+  button.disabled=true;button.textContent="Reviewing…";
+  try{
+    const data=await api("/api/gemini/review",{method:"POST",body:JSON.stringify({text,language:$("speech-language").value})});
+    box.replaceChildren();
+    const sections=[["Suggested wording",[data.review.corrected_text]],["Grammar & clarity",data.review.grammar_tips],
+      ["Vocabulary",data.review.vocabulary],["Next practice step",[data.review.next_step]]];
+    sections.forEach(([title,items])=>{const h=document.createElement("strong");h.textContent=title;box.append(h);
+      items.forEach(value=>{const p=document.createElement("p");p.textContent=value;box.append(p);});});
+    const note=document.createElement("small");note.textContent=data.disclaimer;box.append(note);box.classList.remove("hidden");
+  }catch(error){notify(error.message);}
+  finally{button.disabled=!geminiConfigured;button.textContent="Review my text";}
+});
 $("ai-start").addEventListener("click",async()=>{
-  if(!geminiConfigured||!gnaniConfigured)return;
+  if(!geminiConfigured)return;
+  activeScenarioContext=$("ai-scenario").value==="custom"?$("custom-scenario").value.trim():"";
+  if($("ai-scenario").value==="custom"&&activeScenarioContext.length<3){notify("Describe your custom situation first.");return;}
+  $("custom-scenario").disabled=true;
   aiActive=true;aiBusy=true;aiUserTurns=0;aiHistory=[];
   $("ai-thread").replaceChildren();$("ai-thread").classList.remove("hidden");
   $("ai-composer").classList.remove("hidden");$("ai-scenario").disabled=true;$("ai-start").hidden=true;
   const scenarioLabel=$("ai-scenario").selectedOptions[0].textContent;
   const opening=$("ai-scenario").value==="open-conversation"
     ?"Let's have a friendly everyday conversation."
-    :`Let's practise a conversation about ${scenarioLabel}.`;
+    :`Let's practise a conversation about ${activeScenarioContext||scenarioLabel}.`;
   aiHistory=[{role:"user",text:opening}];addAiMessage("user",opening);
-  updateAiControls();notify("Connecting Gemini and Gnani…");
+  updateAiControls();notify("Connecting to Gemini…");
   let replyBubble=null;
   try{
     const reply=await requestGemini("start",[],text=>{
@@ -431,7 +585,7 @@ $("ai-start").addEventListener("click",async()=>{
     void speakAiReply(reply);
   }catch(error){
     replyBubble?.remove();
-    aiActive=false;aiHistory=[];$("ai-scenario").disabled=false;$("ai-start").hidden=false;
+    aiActive=false;aiHistory=[];$("ai-scenario").disabled=false;$("custom-scenario").disabled=false;$("ai-start").hidden=false;
     notify(error.message);
   }finally{aiBusy=false;updateAiControls();}
 });
@@ -439,7 +593,7 @@ $("ai-input").addEventListener("input",updateAiControls);
 $("ai-send").addEventListener("click",async()=>{
   const text=$("ai-input").value.trim();
   if(!text||!aiActive||aiBusy)return;
-  if(aiHistory.length+1>14){notify("This conversation reached its turn limit. End and save it, then start a new one.");return;}
+  if(aiHistory.length+2>40||aiHistory.reduce((n,m)=>n+m.text.length,text.length)>12000){notify("This conversation reached its turn limit. End and save it, then start a new one.");return;}
   stopAiSpeech();
   const userMessage={role:"user",text};
   const nextHistory=[...aiHistory,userMessage];
@@ -447,7 +601,10 @@ $("ai-send").addEventListener("click",async()=>{
   aiBusy=true;$("ai-input").value="";updateAiControls();
   let replyBubble=null;
   try{
-    const reply=await requestGemini("reply",nextHistory,chunk=>{
+    // Send only recent turns (an odd count, so it starts with the learner).
+    let recent=nextHistory.slice(-13);
+    while(recent.length>1&&recent.reduce((n,m)=>n+m.text.length,0)>10000)recent=recent.slice(2);
+    const reply=await requestGemini("reply",recent,chunk=>{
       if(!replyBubble)replyBubble=addAiMessage("model",chunk);
       else replyBubble.lastChild.textContent+=chunk;
     });
@@ -464,9 +621,9 @@ $("ai-save").addEventListener("click",async()=>{
   aiBusy=true;updateAiControls();
   try{
     await api("/api/gemini/save",{method:"POST",body:JSON.stringify({
-      scenario:$("ai-scenario").value,history:aiHistory
+      scenario:$("ai-scenario").value,history:aiHistory,custom_context:activeScenarioContext||null
     })});
-    aiActive=false;$("ai-scenario").disabled=false;$("ai-start").hidden=false;
+    aiActive=false;$("ai-scenario").disabled=false;$("custom-scenario").disabled=false;$("ai-start").hidden=false;
     $("ai-start").textContent="Start another conversation ↗";
     notify("Conversation saved to your practice history.");loadSessions();
   }catch(error){notify(error.message);}
@@ -522,23 +679,48 @@ async function saveConversationTurn(){
   }
 }
 function renderSessions(sessions){
-  $("session-count").textContent=sessions.length;
-  const scores=sessions.filter(s=>s.feedback.activity_type!=="conversation")
-    .map(s=>s.feedback.prompt_word_overlap_percent ?? s.feedback.word_coverage_percent).filter(Number.isFinite);
-  $("avg-score").textContent=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length)+"%":"—";
-  $("latest-date").textContent=sessions.length?new Date(sessions[0].created_at).toLocaleDateString(undefined,{month:"short",day:"numeric"}):"—";
   const list=$("session-list");list.replaceChildren();
   if(!sessions.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="Your completed practice sessions will appear here. Choose an activity to get started.";list.append(empty);return;}
-  sessions.forEach(s=>{const row=document.createElement("article");row.className="session";const left=document.createElement("div");const title=document.createElement("div");title.className="session-title";title.textContent=s.target;const date=document.createElement("p");date.textContent=new Date(s.created_at).toLocaleString();left.append(title,date);const score=document.createElement("span");score.className="session-score";score.textContent=s.feedback.activity_type==="ai_conversation"?`Gemini · ${s.feedback.completed_turns} turns`:s.feedback.activity_type==="conversation"?`Role-play · ${s.feedback.completed_turns} turns`:`${s.feedback.prompt_word_overlap_percent ?? s.feedback.word_coverage_percent}% overlap`;row.append(left,score);list.append(row);});
+  sessions.forEach(s=>{
+    const row=document.createElement("article");row.className="session";
+    const left=document.createElement("div"),title=document.createElement("div"),date=document.createElement("p");
+    title.className="session-title";title.textContent=s.target;date.textContent=new Date(s.created_at).toLocaleString();left.append(title,date);
+    const score=document.createElement("span");score.className="session-score";
+    score.textContent=s.feedback.activity_type==="ai_conversation"?`Gemini · ${s.feedback.completed_turns} turns`:s.feedback.activity_type==="conversation"?`Role-play · ${s.feedback.completed_turns} turns`:`${s.feedback.prompt_word_overlap_percent ?? s.feedback.word_coverage_percent}% overlap`;
+    const details=document.createElement("details"),summary=document.createElement("summary"),transcript=document.createElement("p"),del=document.createElement("button");
+    summary.textContent="View transcript";transcript.textContent=s.transcript;
+    del.className="button button-danger";del.textContent="Delete session";
+    del.addEventListener("click",async()=>{if(!confirm("Delete this practice session permanently?"))return;
+      try{await api("/api/sessions/"+encodeURIComponent(s.id),{method:"DELETE"});await loadSessions();notify("Session deleted.");}
+      catch(error){notify(error.message);}});
+    details.append(summary,transcript,del);row.append(left,score,details);list.append(row);
+  });
 }
-async function loadSessions(){try{const {sessions}=await api("/api/sessions");renderSessions(sessions);}catch(e){notify(e.message);}}
+function renderProgress(data){
+  $("session-count").textContent=data.total;
+  $("avg-score").textContent=data.average_overlap===null?"—":data.average_overlap+"%";
+  $("latest-date").textContent=data.latest?new Date(data.latest).toLocaleDateString(undefined,{month:"short",day:"numeric"}):"—";
+  $("goal-count").textContent=`${data.today} / ${data.daily_goal} sessions`;
+  $("daily-goal-bar").max=data.daily_goal;$("daily-goal-bar").value=Math.min(data.daily_goal,data.today);
+  $("streak-copy").textContent=`${data.streak}-day streak · UTC dates`;
+  $("recommendation").textContent=data.recommendation;
+  const chart=$("weekly-chart"),max=Math.max(1,...data.recent_days.map(x=>x.count));chart.replaceChildren();
+  data.recent_days.forEach(day=>{
+    const col=document.createElement("div"),bar=document.createElement("div"),number=document.createElement("span"),label=document.createElement("span");
+    col.className="weekly-day";bar.className="weekly-bar";bar.style.height=Math.max(3,Math.round(day.count/max*105))+"px";
+    number.textContent=day.count;label.textContent=new Date(day.date+"T00:00:00Z").toLocaleDateString(undefined,{weekday:"short",timeZone:"UTC"});
+    col.setAttribute("aria-label",day.date+": "+day.count+" sessions");col.append(number,bar,label);chart.append(col);
+  });
+}
+async function loadSessions(){try{const [list,data]=await Promise.all([api("/api/sessions"),api("/api/progress")]);renderSessions(list.sessions);renderProgress(data);}catch(e){notify(e.message);}}
 function setConnection(online){$("connection").classList.toggle("offline",!online);$("connection").textContent=online?"● Live sync":"● Reconnecting";}
 function connectEvents(){
   if(!("EventSource" in window)){setConnection(false);$("sync-status").textContent="REFRESH TO SYNC";return;}
   if(eventSource)eventSource.close();eventSource=new EventSource("/api/events");
-  eventSource.onopen=()=>{setConnection(true);$("sync-status").textContent="LIVE SYNC ON";};
+  eventSource.onopen=()=>{setConnection(true);$("sync-status").textContent="LIVE SYNC ON";if($("progress").classList.contains("active"))loadSessions();};
+  eventSource.addEventListener("sync",()=>{if($("progress").classList.contains("active"))loadSessions();});
   eventSource.onerror=()=>{setConnection(false);$("sync-status").textContent="RECONNECTING";};
   eventSource.addEventListener("session",e=>{try{const event=JSON.parse(e.data);if(!event.id||seenEvents.has(event.id))return;seenEvents.add(event.id);if(seenEvents.size>200)seenEvents.delete(seenEvents.values().next().value);if($("progress").classList.contains("active"))loadSessions();}catch(_){}});
 }
 window.addEventListener("beforeunload",()=>{if(eventSource)eventSource.close();stopLiveCapture(false);});
-init();
+boot();

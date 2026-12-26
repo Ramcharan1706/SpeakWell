@@ -7,18 +7,42 @@
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<div class="app-shell">
+<section id="auth-screen" class="auth-screen" aria-label="Account access">
+  <div class="auth-intro">
+    <a class="brand" href="/"><span class="brand-mark">s.</span><span>SpeakWell<small>VOICE PRACTICE STUDIO</small></span></a>
+    <div class="auth-intro-body"><p class="eyebrow">PRACTISE WITH CONFIDENCE</p><h1>Find your<br><em>speaking flow.</em></h1><p>Build confidence through guided exercises, real conversations and thoughtful language feedback.</p>
+      <div class="auth-features"><span>Live voice practice</span><span>Personal progress</span><span>AI language coach</span></div>
+    </div>
+  </div>
+  <div class="auth-card">
+    <div class="auth-form-wrap">
+      <p class="eyebrow">YOUR PRIVATE WORKSPACE</p><h2 id="auth-title">Welcome back</h2><p id="auth-copy" class="section-copy">Sign in to continue your practice journey.</p>
+      <form id="auth-form" class="stack-form">
+        <div id="name-field" class="hidden"><label for="auth-name">Name</label><input id="auth-name" maxlength="80" autocomplete="name"></div>
+        <label for="auth-email">Email address</label><input id="auth-email" type="email" maxlength="254" autocomplete="email" required>
+        <label for="auth-password">Password</label><input id="auth-password" type="password" maxlength="128" autocomplete="current-password" required>
+        <p class="helper hidden" id="password-note">Use at least 12 characters.</p><div id="invite-field" class="hidden"><label for="auth-invite">Invitation code</label><input id="auth-invite" type="password" maxlength="256" autocomplete="off"><p class="helper">Ask the SpeakWell demo owner for access.</p></div>
+        <label class="check-row hidden" id="register-age"><input type="checkbox" id="auth-age"><span>I am 18 or older.</span></label>
+        <label class="check-row hidden" id="register-consent"><input type="checkbox" id="auth-consent"><span>Allow audio and transcripts to be sent to Gnani and Google Gemini when I use voice or AI features. Optional; you can change this anytime.</span></label>
+        <p id="auth-error" class="form-error" role="alert"></p>
+        <button class="button button-primary auth-submit" id="auth-submit" type="submit">Sign in</button>
+        <button class="button button-outline" id="auth-switch" type="button">Create an account</button>
+      </form>
+    </div>
+  </div>
+</section>
+<div class="app-shell hidden" id="workspace">
   <aside class="sidebar" aria-label="Main navigation">
     <a class="brand" href="/" aria-label="SpeakWell home"><span class="brand-mark">s.</span><span>SpeakWell<small>VOICE PRACTICE STUDIO</small></span></a>
     <div class="nav-label">WORKSPACE</div>
     <nav class="side-nav">
       <button class="nav-item active" data-tab="practice"><span>◉</span> Practice <kbd>1</kbd></button>
-      <button class="nav-item" data-tab="progress"><span>▥</span> Progress <kbd>2</kbd></button>
+      <button class="nav-item" data-tab="progress"><span>▥</span> Progress</button><button class="nav-item" data-tab="account"><span>◎</span> Account</button>
       
     </nav>
     <div class="sidebar-bottom">
       <div class="privacy-note"><span class="privacy-dot"></span><div><b>Your practice, your pace</b><small>Sessions are stored on this server.</small></div></div>
-      <div class="profile"><div class="avatar">S</div><div><b>Practice space</b><small>Personal workspace</small></div></div>
+      <div class="profile"><div class="avatar" id="profile-initial">S</div><div><b id="profile-name">Practice space</b><small>Personal workspace</small></div></div>
     </div>
   </aside>
   <main class="main">
@@ -32,22 +56,28 @@
       <div class="welcome-art" aria-hidden="true"><div class="sound-ring ring-one"></div><div class="sound-ring ring-two"></div><div class="sound-core">♫</div><span class="art-spark spark-a">✳</span><span class="art-spark spark-b">·</span></div>
     </section>
     <nav class="mobile-tabs" aria-label="Sections">
-      <button class="mobile-tab active" data-tab="practice">Practice</button><button class="mobile-tab" data-tab="progress">Progress</button>
+      <button class="mobile-tab active" data-tab="practice">Practice</button><button class="mobile-tab" data-tab="progress">Progress</button><button class="mobile-tab" data-tab="account">Account</button>
     </nav>
     <section id="practice" class="panel active" aria-labelledby="practice-title">
       <div class="section-heading"><div><p class="eyebrow">YOUR PRACTICE MENU</p><h2 id="practice-title">Choose a session</h2><p class="section-copy">Short, focused activities. No pressure to get everything perfect.</p></div><span id="provider-tag" class="soft-tag">GNANI SPEECH: CHECKING</span></div>
-      <section class="ai-chat-card" aria-labelledby="ai-chat-title">
+      <div class="shared-language"><label for="speech-language">Speech language</label><select id="speech-language" class="language-select"><option value="en-IN" selected>English (India)</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="ta-IN">Tamil</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option><option value="mr-IN">Marathi</option><option value="bn-IN">Bengali</option><option value="gu-IN">Gujarati</option><option value="pa-IN">Punjabi</option></select></div><section class="ai-chat-card" aria-labelledby="ai-chat-title">
         <div class="ai-chat-heading"><div><p class="eyebrow">REAL BACK-AND-FORTH PRACTICE</p><h2 id="ai-chat-title">Talk with Gemini</h2><p class="section-copy">Gnani listens to your speech, Gemini responds in context, and Gnani speaks the reply.</p></div><span id="gemini-status" class="soft-tag">CHECKING GEMINI</span></div>
-        <div class="ai-chat-start"><label for="ai-scenario">Choose a situation</label><select id="ai-scenario" class="language-select"><option value="open-conversation">Open conversation</option></select><button id="ai-start" class="button button-primary" disabled>Start voice conversation <span>↗</span></button></div>
-        <p id="ai-setup-note" class="helper">Add GEMINI_API_KEY to your local .env and restart the app to enable AI conversations.</p>
+        <div class="ai-chat-start"><label for="ai-scenario">Choose a situation</label><select id="ai-scenario" class="language-select"><option value="open-conversation">Open conversation</option><option value="job-interview">Job interview</option><option value="custom">Custom scenario</option></select><button id="ai-start" class="button button-primary" disabled>Start conversation <span>↗</span></button></div>
+        <div id="custom-scenario-field" class="hidden"><label for="custom-scenario">Describe the situation</label><input id="custom-scenario" maxlength="240" placeholder="e.g. Interview for a junior Python developer role"></div><p id="ai-setup-note" class="helper">Add GEMINI_API_KEY to your local .env and restart the app to enable AI conversations.</p>
         <div id="ai-thread" class="ai-thread hidden" role="log" aria-live="polite" aria-relevant="additions"></div>
         <div id="ai-composer" class="ai-composer hidden">
           <label for="ai-input">Your message</label><textarea id="ai-input" rows="2" maxlength="2000" placeholder="Type a reply, or speak using Gnani Prisma…"></textarea>
-          <div class="ai-chat-actions"><div class="button-row"><button id="ai-record-start" class="button button-outline" disabled>● Speak</button><button id="ai-record-stop" class="button button-outline" disabled>Stop mic</button></div><div class="button-row"><button id="ai-send" class="button button-primary" disabled>Send to Gemini ↗</button><button id="ai-save" class="button button-outline" disabled>End & save</button></div></div>
+          <div class="ai-chat-actions"><div class="button-row"><button id="ai-record-start" class="button button-outline" disabled>● Speak</button><button id="ai-record-stop" class="button button-outline" disabled>Stop mic</button></div><div class="button-row"><button id="ai-send" class="button button-primary" disabled>Send to Gemini ↗</button><button id="ai-save" class="button button-outline" disabled>End & save</button><button id="ai-discard" class="button button-outline" type="button">Discard</button></div></div>
           <p id="ai-helper" class="helper">Voice is transcribed by Gnani Prisma; Gemini receives the transcript; Gnani Timbre speaks Gemini's reply. Save only when you choose “End &amp; save.”</p>
         </div>
       </section>
-      <div id="exercise-grid" class="exercise-grid" aria-live="polite"></div>
+      <section class="ai-chat-card coaching-card" aria-labelledby="review-title">
+      <div class="ai-chat-heading"><div><h2 id="review-title">Language coach</h2><p class="section-copy">Get grammar, vocabulary and clarity suggestions for your own text.</p></div></div>
+      <label for="review-input">Text to review</label><textarea id="review-input" maxlength="2000" rows="3" placeholder="Type or paste something you said…"></textarea>
+      <div class="button-row"><button id="review-send" class="button button-primary" disabled>Review my text</button><button id="review-from-chat" class="button button-outline">Use my last reply</button><button id="review-chat" class="button button-outline" type="button">Review my whole chat</button></div>
+      <div id="review-output" class="feedback hidden" aria-live="polite"></div>
+    </section>
+    <div id="exercise-grid" class="exercise-grid" aria-live="polite"></div>
       <div class="conversation-heading"><div><p class="eyebrow">PRACTISE REAL-LIFE MOMENTS</p><h2>Guided conversations</h2><p class="section-copy">Six English-language role-plays, three turns each. Partner lines are scripted, not AI; respond in your own words.</p></div><span class="soft-tag">NO PERFECT ANSWERS</span></div>
       <div id="conversation-grid" class="exercise-grid conversation-grid" aria-live="polite"></div>
       <div id="practice-card" class="practice-card hidden">
@@ -60,7 +90,7 @@
           <details class="phrase-help"><summary>Need a starting phrase?</summary><p id="turn-starter"></p></details>
         </div>
         <div class="prompt-card"><div class="prompt-meta"><span id="prompt-label">YOUR SPEAKING PROMPT</span><span class="wave-mini">▂ ▄ ▆ ▃ ▅ ▂</span></div><p id="target-text"></p><button id="speak-target" class="button button-soft"><span>▶</span> Listen to example</button></div>
-        <label for="speech-language">Speech language</label><select id="speech-language" class="language-select"><option value="en-IN" selected>English (India)</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="ta-IN">Tamil</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option><option value="mr-IN">Marathi</option><option value="bn-IN">Bengali</option><option value="gu-IN">Gujarati</option><option value="pa-IN">Punjabi</option></select><div class="transcript-label-row"><label id="transcript-label" for="transcript">What did you say?</label><span id="transcript-count">0 / 2,000</span></div><textarea id="transcript" rows="3" maxlength="2000" aria-describedby="transcript-count" placeholder="Type your practice transcript, or use voice typing if your browser supports it…"></textarea>
+        <div class="transcript-label-row"><label id="transcript-label" for="transcript">What did you say?</label><span id="transcript-count">0 / 2,000</span></div><textarea id="transcript" rows="3" maxlength="2000" aria-describedby="transcript-count" placeholder="Type your practice transcript, or use voice typing if your browser supports it…"></textarea>
         <div class="form-footer"><p id="practice-helper" class="helper">Live mode: microphone audio streams continuously to Gnani Prisma. No browser speech-recognition fallback is used.</p><div class="button-row"><button id="record-start" class="button button-outline">● Start live Prisma</button><button id="record-stop" class="button button-outline" disabled>Stop live session</button><button id="submit-practice" class="button button-primary" disabled>Review practice <span>↗</span></button></div></div>
         <div id="feedback" class="feedback hidden" aria-live="polite"></div>
       </div>
@@ -68,7 +98,28 @@
     <section id="progress" class="panel" aria-labelledby="progress-title">
       <div class="section-heading"><div><p class="eyebrow">YOUR PRACTICE JOURNEY</p><h2 id="progress-title">A record of showing up</h2><p class="section-copy">See your practice activity over time. These are text-match hints, not clinical measurements.</p></div><span id="sync-status" class="soft-tag">LIVE SYNC ON</span></div>
       <div class="stat-grid"><article class="stat-card"><span class="stat-icon">↗</span><strong id="session-count">0</strong><small>Practice sessions</small></article><article class="stat-card"><span class="stat-icon">⌁</span><strong id="avg-score">—</strong><small>Average prompt word overlap</small></article><article class="stat-card"><span class="stat-icon">◷</span><strong id="latest-date">—</strong><small>Most recent session</small></article></div>
-      <div class="list-heading"><h3>Recent sessions</h3><span>UPDATES AUTOMATICALLY</span></div><div id="session-list" class="session-list"></div>
+      <div class="progress-details">
+        <article class="progress-card"><h3>Daily goal</h3><div id="goal-count" class="goal-count">0 / 1 sessions</div><progress id="daily-goal-bar" value="0" max="1"></progress><p id="streak-copy" class="helper">0-day streak · UTC dates</p><p id="recommendation" class="recommendation"></p></article>
+        <article class="progress-card"><h3>Last 7 days</h3><div id="weekly-chart" class="weekly-chart" aria-label="Sessions over the last seven days"></div><p class="helper">Completed practice sessions per day (UTC).</p></article>
+      </div>
+      <div class="list-heading"><h3>Recent sessions</h3><a class="button button-outline" href="/api/sessions/export" download>Export CSV</a></div><div id="session-list" class="session-list"></div>
+    </section>
+    <section id="account" class="panel" aria-labelledby="account-title">
+      <div class="section-heading"><div><h2 id="account-title">Your account</h2><p class="section-copy">Manage your profile, goals and privacy.</p></div></div>
+      <div class="progress-card account-card">
+        <form id="profile-form" class="stack-form"><label for="profile-email">Email</label><input id="profile-email" disabled>
+        <label for="profile-edit-name">Name</label><input id="profile-edit-name" maxlength="80" required>
+        <label for="profile-goal">Daily practice goal (sessions)</label><input id="profile-goal" required type="number" min="1" max="20">
+        <label for="profile-language">Preferred language</label><select id="profile-language" class="language-select"></select>
+        <label for="profile-age">Age group (optional)</label><select id="profile-age" class="language-select"><option value="">Prefer not to say</option><option value="18-24">18–24</option><option value="25-40">25–40</option><option value="41+">41 and above</option></select>
+        <label for="profile-gender">How should the AI address you? (optional)</label><select id="profile-gender" class="language-select"><option value="">Prefer not to say</option><option value="female">Feminine forms</option><option value="male">Masculine forms</option></select>
+        <p class="helper">If set, these adjust the AI conversation style through instructions sent to Google Gemini.</p>
+        <label class="check-row"><input type="checkbox" id="profile-consent"><span>Enable Gnani and Gemini provider usage. Audio goes to Gnani, and transcript text and conversation history go to Google Gemini. Gemini replies may go to Gnani for speech playback.</span></label>
+        <button type="submit" class="button button-primary">Save preferences</button></form>
+      </div>
+      <div class="progress-card account-card"><h3>AI usage</h3><p id="usage-count" class="section-copy">Checking usage…</p><progress id="usage-bar" value="0" max="120"></progress><p class="helper">Voice and AI requests share a daily allowance. Resets at midnight UTC.</p></div><div class="progress-card account-card"><h3>Privacy &amp; account</h3><p class="section-copy">Saved transcripts are accessible to your account. You can export or delete them in Progress. Provider retention is governed by their terms.</p><div class="button-row"><button id="logout" class="button button-outline">Sign out</button><button id="delete-account" class="button button-danger">Delete account</button></div>
+      <form id="password-form" class="stack-form"><label for="current-password">Current password</label><input id="current-password" type="password" maxlength="128" autocomplete="current-password" required><label for="new-password">New password (at least 12 characters)</label><input id="new-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required><button type="submit" class="button button-outline">Change password</button></form>
+      <form id="delete-account-form" class="stack-form hidden"><p>Delete your profile and all saved sessions on this server. This cannot be undone.</p><label for="delete-password">Confirm your password</label><input id="delete-password" type="password" autocomplete="current-password" required><div class="button-row"><button type="submit" class="button button-danger">Permanently delete account</button><button type="button" id="cancel-delete" class="button button-outline">Cancel</button></div></form></div>
     </section>
     <footer><span>SpeakWell Practice Studio</span><span>Practice support only · Not a medical or diagnostic service</span></footer>
   </main>
