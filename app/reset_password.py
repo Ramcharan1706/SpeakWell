@@ -7,8 +7,8 @@ from .server import db
 
 
 def reset_password(email, password):
-    if not 12 <= len(password) <= 128:
-        raise ValueError("Use 12 to 128 characters.")
+    if not 8 <= len(password) <= 128:
+        raise ValueError("Use 8 to 128 characters.")
     with db(migration=True) as con:
         row = con.execute("SELECT id FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
         if not row:
