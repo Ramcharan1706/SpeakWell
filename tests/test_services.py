@@ -2,7 +2,11 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 from app.services import PracticeService, GnaniClient, GeminiConversationClient
-from gnani.tts.exceptions import APIError
+try:
+    from gnani.tts.exceptions import APIError
+    GNANI_INSTALLED = True
+except ImportError:
+    GNANI_INSTALLED = False
 
 class PracticeServiceTests(unittest.TestCase):
     def setUp(self): self.service = PracticeService()
@@ -16,6 +20,9 @@ class PracticeServiceTests(unittest.TestCase):
         result=self.service.feedback({"exercise_id":e["id"],"transcript":e["target"]})
         self.assertEqual(result["feedback"]["prompt_word_overlap_percent"],100)
         self.assertIn("does not measure pronunciation",result["feedback"]["disclaimer"])
+    def test_punctuation_does_not_change_overlap(self):
+        result = self.service.feedback({"exercise_id":"clear-speech","transcript":"Please, speak slowly and clearly!"})
+        self.assertEqual(result["feedback"]["prompt_word_overlap_percent"], 100)
     def test_partial_overlap(self):
         e=self.service.exercises()[0]
         result=self.service.feedback({"exercise_id":e["id"],"transcript":"Please speak"})
@@ -62,6 +69,7 @@ class ProviderConfigTests(unittest.TestCase):
             self.assertEqual(client.status()["mode"],"unavailable")
             self.assertFalse(client.status()["capabilities"]["speech_to_text"])
 
+    @unittest.skipUnless(GNANI_INSTALLED, "Gnani SDK not installed")
     def test_synthesize_uses_official_tts_client(self):
         with patch.dict(os.environ, {"GNANI_API_KEY": "test-key"}):
             with patch("gnani.tts.GnaniTTSClient") as tts_client:
@@ -79,6 +87,7 @@ class ProviderConfigTests(unittest.TestCase):
         self.assertEqual(options["language"], "en-IN")
         self.assertEqual(options["audio_config"].container, "wav")
 
+    @unittest.skipUnless(GNANI_INSTALLED, "Gnani SDK not installed")
     def test_synthesize_sanitizes_provider_error(self):
         with patch.dict(os.environ, {"GNANI_API_KEY": "test-key"}):
             with patch("gnani.tts.GnaniTTSClient") as tts_client:
@@ -90,6 +99,7 @@ class ProviderConfigTests(unittest.TestCase):
 
         self.assertNotIn("provider response", str(error.exception))
 
+    @unittest.skipUnless(GNANI_INSTALLED, "Gnani SDK not installed")
     def test_synthesize_explains_authentication_failure_without_leaking_provider_body(self):
         with patch.dict(os.environ, {"GNANI_API_KEY": "test-key"}):
             with patch("gnani.tts.GnaniTTSClient") as tts_client:
@@ -105,11 +115,11 @@ class ProviderConfigTests(unittest.TestCase):
         self.assertNotIn("test-key", str(error.exception))
 
 class GeminiConversationTests(unittest.TestCase):
-    def test_defaults_to_the_faster_model_with_a_resilience_fallback(self):
+    def test_defaults_to_primary_model_with_opt_in_fallback(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "", "GEMINI_FALLBACK_MODEL": ""}):
             client = GeminiConversationClient()
-        self.assertEqual(client.model, "gemini-2.5-flash")
-        self.assertEqual(client.fallback_model, "gemini-3.8-flash")
+        self.assertEqual(client.model, "gemini-3.5-flash-lite")
+        self.assertEqual(client.fallback_model, "")
 
     def test_missing_key_disables_live_conversation(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
@@ -140,7 +150,7 @@ class GeminiConversationTests(unittest.TestCase):
         self.assertIn("Do not score pronunciation", kwargs["json"]["systemInstruction"]["parts"][0]["text"])
         self.assertIn("Answer direct questions first", kwargs["json"]["systemInstruction"]["parts"][0]["text"])
         self.assertIn("complete thoughts rather than fragments", kwargs["json"]["systemInstruction"]["parts"][0]["text"])
-        self.assertEqual(kwargs["json"]["generationConfig"]["maxOutputTokens"], 64)
+        self.assertEqual(kwargs["json"]["generationConfig"]["maxOutputTokens"], 256)
         self.assertEqual(kwargs["timeout"], (5, 25))
 
     def test_stream_reply_yields_text_chunks_and_closes_provider_response(self):

@@ -1,4 +1,6 @@
 import asyncio
+import importlib.util
+from types import SimpleNamespace
 import json
 import tempfile
 import unittest
@@ -16,6 +18,10 @@ class ServerIntegrationTests(unittest.TestCase):
         server.EVENT_HISTORY.clear()
         server.init_db()
         self.client = TestClient(server.app)
+        response = self.client.post("/api/auth/register", json={"email":"tester@example.com","name":"Tester","password":"test-password-123","age_confirmed":True,"consent":True})
+        assert response.status_code == 201, response.text
+        self.user_id = response.json()["user"]["id"]
+        self.client.headers["X-CSRF-Token"] = response.json()["csrf"]
 
     def tearDown(self):
         self.client.close()
@@ -229,6 +235,7 @@ class ServerIntegrationTests(unittest.TestCase):
             ):
                 pass
 
+    @unittest.skipUnless(importlib.util.find_spec("gnani"), "Gnani SDK not installed")
     def test_configured_live_websocket_uses_supported_sdk_arguments(self):
         original = server.gnani
         class WithKey:
@@ -263,6 +270,7 @@ class ServerIntegrationTests(unittest.TestCase):
         finally:
             server.gnani = original
 
+    @unittest.skipUnless(importlib.util.find_spec("gnani"), "Gnani SDK not installed")
     def test_live_websocket_reports_upstream_authentication_failure(self):
         original = server.gnani
 
@@ -297,6 +305,7 @@ class ServerIntegrationTests(unittest.TestCase):
         finally:
             server.gnani = original
 
+    @unittest.skipUnless(importlib.util.find_spec("gnani"), "Gnani SDK not installed")
     def test_auto_detect_language_is_rejected_when_sdk_does_not_support_it(self):
         original = server.gnani
         class WithKey:
@@ -315,6 +324,7 @@ class ServerIntegrationTests(unittest.TestCase):
         finally:
             server.gnani = original
 
+    @unittest.skipUnless(importlib.util.find_spec("gnani"), "Gnani SDK not installed")
     def test_invalid_audio_frame_is_rejected_without_forwarding(self):
         original = server.gnani
         class WithKey:
@@ -355,10 +365,11 @@ class ServerIntegrationTests(unittest.TestCase):
 
     def test_events_stream_replays_recent_sessions(self):
         expected = {"id": "test-session", "type": "session.created"}
-        server.EVENT_HISTORY.append(json.dumps(expected))
+        server.EVENT_HISTORY.append(json.dumps({**expected, "user_id":self.user_id}))
+        server.EVENT_HISTORY.append(json.dumps({"id":"other-private-session","user_id":"other","type":"session.created"}))
 
         async def first_event():
-            response = await server.events()
+            response = await server.events(SimpleNamespace(state=SimpleNamespace(user={"id":self.user_id}),cookies=self.client.cookies))
             iterator = response.body_iterator
             try:
                 return await anext(iterator)
@@ -369,6 +380,7 @@ class ServerIntegrationTests(unittest.TestCase):
 
         self.assertIn("event: session", chunk)
         self.assertIn(json.dumps(expected), chunk)
+        self.assertNotIn("other-private-session",chunk)
 
     def test_unknown_route(self):
         self.assertEqual(self.client.get("/missing").status_code, 404)

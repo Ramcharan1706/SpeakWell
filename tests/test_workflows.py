@@ -16,6 +16,9 @@ class PracticeWorkflowTests(unittest.TestCase):
         server.EVENT_HISTORY.clear()
         server.init_db()
         self.client = TestClient(server.app)
+        response = self.client.post("/api/auth/register", json={"email":"workflow@example.com","name":"Tester","password":"test-password-123","age_confirmed":True,"consent":True})
+        assert response.status_code == 201, response.text
+        self.client.headers["X-CSRF-Token"] = response.json()["csrf"]
 
     def tearDown(self):
         self.client.close()
